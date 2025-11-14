@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calendrier de l'Avent — Restart (Discord)</title>
+  <style>
+    :root{--bg:#0b0f14;--card:#0f1720;--accent:#7dd3fc;--muted:#94a3b8;--glass:rgba(255,255,255,0.04)}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Arial;color:#e6eef6;background:linear-gradient(180deg,#06111a 0%, #071726 60%, #02040a 100%)}
+    .wrap{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    header h1{font-size:20px;margin:0}
+    header p{margin:0;color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px}
+    .day{position:relative;padding:18px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border:1px solid var(--glass);cursor:pointer;min-height:100px;display:flex;flex-direction:column;justify-content:space-between}
+    .day h2{margin:0;font-size:22px}
+    .day .sub{font-size:12px;color:var(--muted)}
+    .locked{position:absolute;inset:0;border-radius:12px;background:linear-gradient(180deg,rgba(0,0,0,0.45),rgba(0,0,0,0.6));display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--muted)}
+    .locked small{font-size:12px}
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:18px}
+    .modal .panel{width:100%;max-width:820px;background:linear-gradient(180deg,#06121a, #081725);border:1px solid rgba(255,255,255,0.04);padding:18px;border-radius:12px;color:#e8f6ff}
+    .modal .panel header{display:flex;align-items:center;justify-content:space-between}
+    .modal .panel .content{margin-top:12px}
+    .actions{display:flex;gap:8px;margin-top:12px}
+    button{background:transparent;border:1px solid var(--glass);color:var(--accent);padding:8px 12px;border-radius:8px;cursor:pointer}
+    .small{font-size:13px;color:var(--muted)}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    @media (max-width:520px){.day{padding:14px}}
+    /* pretty decorative moon */
+    .moon{width:48px;height:48px;border-radius:50%;background:linear-gradient(180deg,#f8fafc,#e6f3ff);box-shadow:0 4px 18px rgba(125,211,252,0.08) inset}
+
+    /* admin controls */
+    .admin{margin-left:auto;display:flex;gap:8px;align-items:center}
+    input[type=password]{background:transparent;border:1px solid var(--glass);padding:8px;border-radius:8px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="moon" aria-hidden></div>
+        <div>
+          <h1>Calendrier de l'Avent — Restart</h1>
+          <p>Un calendrier interactif gardé en ligne pour ta communauté Discord. Clique sur une case pour découvrir la surprise du jour.</p>
+        </div>
+      </div>
+      <div class="admin">
+        <div class="small">Mode admin (test) :</div>
+        <input id="adminPass" type="password" placeholder="mot de passe" />
+        <button id="revealAll">Révéler tout (admin)</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="grid" id="grid"></div>
+      <footer>
+        <div>Astuce : personnalise les contenus en modifiant la variable <code>CONTENTS</code> dans le code. Déploie sur GitHub Pages / Netlify pour l'héberger.</div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="panel" role="dialog" aria-modal="true">
+      <header>
+        <strong id="modalTitle">Jour —</strong>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="downloadBtn">Télécharger</button>
+          <button id="closeBtn">Fermer</button>
+        </div>
+      </header>
+      <div class="content" id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * CONFIGURATION
+     * - startDate: date du premier jour (cliqueable) en timezone Europe/Paris.
+     *   Modifie-la si tu veux démarrer à une autre date.
+     * - DAYS: nombre de cases (24 ou 12). Ici 24 par défaut.
+     * - CONTENTS: tableau d'objets {title, type, data}. Types acceptés: 'text','image','file','link','audio'.
+     *   Pour 'file' on génère un blob téléchargeable (ex: extrait, mini-fichette, wallpaper).
+     *************************************************************************/
+
+    // Par défaut : démarrage le 1er décembre 2025, fuseau Europe/Paris
+    const START_DATE = new Date('2025-12-01T00:00:00+01:00');
+    const DAYS = 24;
+
+    // Exemple de contenus prêts à l'emploi pour Restart — adapte comme tu veux.
+    const CONTENTS = [
+      {title:'Extrait inédit',type:'text',data:"Fragment 01 — Dans la ville souterraine, l'odeur du cuivre persistait. Vynnye posa la main sur le mur et sentit un souvenir s'assembler, comme un puzzle qui s'allume."},
+      {title:'Fond d\'écran',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=1920 height=1080><rect width=100% height=100% fill=%230b1220/><text x=50% y=50% font-size=48 fill=%237dd3fc dominant-baseline=middle text-anchor=middle>Restart - Fond d\'écran</text></svg>'},
+      {title:'Illustration exclusive',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=800 height=800><rect width=100% height=100% fill=%230b1220/><circle cx=400 cy=250 r=160 fill=%23ff7a7a opacity=0.9/><text x=50% y=70% font-size=28 fill=%23fff text-anchor=middle>Saturne — art chibi</text></svg>'},
+      {title:'PP personnalisée',type:'file',data:'PP_restart.png',fileContent:"PNG_PLACEHOLDER"},
+      {title:'Note de Mary',type:'text',data:"Mary — Note vocale transcrite : \"On doit tenir jusqu\'à l\'aube. La base a besoin de nous.\""},
+      {title:'Mini-énigme',type:'text',data:"Énigme : Je disparais quand on me prononce. Qui suis-je ? (Réponds dans #avent-solutions)",},
+      {title:'Gif / Meme',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=500 height=300><rect width=100% height=100% fill=%23061b25/><text x=50% y=50% font-size=22 fill=%23fff text-anchor=middle dominant-baseline=middle>Meme Restart</text></svg>'},
+      {title:'Extrait audio (ASMR RP)',type:'audio',data:'data:audio/wav;base64,'},
+      {title:'Wallpaper spécial Lune',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=1200 height=800><rect width=100% height=100% fill=%2301171f/><text x=50% y=50% font-size=40 fill=%237dd3fc text-anchor=middle>Fragment de Lune</text></svg>'},
+      {title:'Badge Discord',type:'file',data:'badge_role.txt',fileContent:'ROLE: Avent-2025\nDROITS: Salon spécial'},
+      {title:'Mini-fichette Vynnye',type:'text',data:"Fiche : Vynnye — 17 ans, cheffe de la Conspiration de la Lune. Mémoire partielle, déterminée."},
+      {title:'Lineart à colorier',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=800 height=800><rect width=100% height=100% fill=%23fff/><path d=\'M50 400 C 200 150, 600 150, 750 400\' stroke=%23000 fill=none stroke-width=6/></svg>'},
+      {title:'Question du jour',type:'text',data:"Question RP : Si tu étais dans la Base Étoile quel métier aurais-tu ? Réponds en thread."},
+      {title:'Illustration Hope',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=700 height=700><rect width=100% height=100% fill=%23020b12/><text x=50% y=50% font-size=28 fill=%23ff6b6b text-anchor=middle>Hope — sketch</text></svg>'},
+      {title:'Clue - Conspiration',type:'text',data:"Indice : Cherche la balise #conspi dans l\'archive pour débloquer un texte secret."},
+      {title:'Roleplay prompt',type:'text',data:"RP prompt : Une alarme sonne dans la base. Décris ta réaction en 3 lignes."},
+      {title:'Fichier secret',type:'file',data:'fragment1.txt',fileContent:'FRAGMENT 1\nLa Lune...'},
+      {title:'Quiz rapide',type:'link',data:'https://example.com/quiz'},
+      {title:'Sketch Blue',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=700 height=700><rect width=100% height=100% fill=%23060f16/><text x=50% y=50% font-size=28 fill=%239ad3ff text-anchor=middle>Blue — vignette</text></svg>'},
+      {title:'Message vocal',type:'audio',data:'data:audio/wav;base64,'},
+      {title:'Mini-lore',type:'text',data:"Lore : L'Alliance du Soleil a caché un symbole dans les antennes de la ville."},
+      {title:'Sticker Discord',type:'image',data:'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=400 height=400><rect width=100% height=100% fill=%23fff/><text x=50% y=50 font-size=28 text-anchor=middle>Sticker</text></svg>'},
+      {title:'Clôture - Remerciements',type:'text',data:"Merci d'avoir suivi ce calendrier — Surprise finale : un événement vocal la semaine prochaine (check #annonces)."}
+    ];
+
+    // Fill to DAYS if necessary
+    while(CONTENTS.length < DAYS) CONTENTS.push({title:'Surprise',type:'text',data:'Contenu à personnaliser'});
+
+    // ----------------------- Runtime -----------------------
+    const grid = document.getElementById('grid');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalContent = document.getElementById('modalContent');
+    const closeBtn = document.getElementById('closeBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    function parisNow(){
+      // Return current Date in Paris timezone by using locale string
+      const now = new Date();
+      // Use locale string then parse back to Date to reflect timezone offset — simple approach
+      const str = now.toLocaleString('fr-FR', {timeZone: 'Europe/Paris'});
+      return new Date(str);
+    }
+
+    function render(){
+      grid.innerHTML = '';
+      const now = parisNow();
+
+      for(let i=1;i<=DAYS;i++){
+        const cell = document.createElement('div');cell.className='day';
+        const h = document.createElement('h2');h.textContent = i;cell.appendChild(h);
+        const s = document.createElement('div');s.className='sub';s.textContent = CONTENTS[i-1].title || 'Surprise';cell.appendChild(s);
+
+        const allowedDate = new Date(START_DATE.getTime()); allowedDate.setDate(START_DATE.getDate() + (i-1));
+        let locked = now < allowedDate;
+
+        if(locked){
+          const lock = document.createElement('div');lock.className='locked';
+          lock.innerHTML = '<div>🔒 Fermé</div><small>Disponible le '+allowedDate.toLocaleDateString('fr-FR')+'</small>';
+          cell.appendChild(lock);
+        }
+
+        cell.addEventListener('click',()=>{
+          if(locked){
+            // brief animated shake
+            cell.animate([{transform:'translateX(-6px)'},{transform:'translateX(6px)'} ,{transform:'translateX(0)'}],{duration:260,iterations:1});
+            return;
+          }
+          openModal(i,CONTENTS[i-1]);
+        });
+
+        grid.appendChild(cell);
+      }
+    }
+
+    function openModal(day,content){
+      modalTitle.textContent = 'Jour ' + day + ' — ' + (content.title||'Surprise');
+      modalContent.innerHTML = '';
+      if(content.type==='text'){
+        const p = document.createElement('p');p.textContent = content.data;modalContent.appendChild(p);
+      } else if(content.type==='image'){
+        const img = document.createElement('img');img.src = content.data;img.style.maxWidth='100%';img.style.borderRadius='8px';modalContent.appendChild(img);
+      } else if(content.type==='link'){
+        const a = document.createElement('a');a.href = content.data;a.textContent='Ouvrir le quiz';a.target='_blank';modalContent.appendChild(a);
+      } else if(content.type==='audio'){
+        const a = document.createElement('audio');a.controls=true;a.src = content.data;modalContent.appendChild(a);
+      } else if(content.type==='file'){
+        const p = document.createElement('p');p.textContent = 'Fichier prêt au téléchargement.';modalContent.appendChild(p);
+      }
+
+      // prepare download for file or text
+      downloadBtn.onclick = ()=>{
+        if(content.type==='text') downloadBlob(day, content.data || '', content.title.replace(/\s+/g,'_') + '.txt');
+        else if(content.type==='file') downloadBlob(day, content.fileContent || 'Contenu', content.data || 'file.txt');
+        else if(content.type==='image') downloadURL(content.data, content.title.replace(/\s+/g,'_') + '.png');
+        else if(content.type==='audio') downloadURL(content.data, content.title.replace(/\s+/g,'_') + '.wav');
+        else if(content.type==='link') window.open(content.data,'_blank');
+      };
+
+      modal.style.display='flex';
+    }
+
+    function downloadBlob(day, text, filename){
+      const blob = new Blob([text],{type:'text/plain'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');a.href=url;a.download = filename;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    }
+    function downloadURL(url, name){
+      // If data URL or same-origin: trigger
+      const a = document.createElement('a');a.href = url;a.download = name;document.body.appendChild(a);a.click();a.remove();
+    }
+
+    closeBtn.addEventListener('click',()=>{modal.style.display='none';});
+    modal.addEventListener('click',(e)=>{if(e.target===modal) modal.style.display='none'});
+
+    // Admin reveal (very simple) — set password here or change in code
+    document.getElementById('revealAll').addEventListener('click',()=>{
+      const pass = document.getElementById('adminPass').value || '';
+      if(pass === 'leventest123'){
+        // set start date to far past so everything unlocked
+        START_DATE.setFullYear(2000);
+        render();
+      } else {
+        alert('Mot de passe administrateur invalide.');
+      }
+    });
+
+    // Initial render
+    render();
+
+    // Utility: copy-to-discord quick link generator
+    // (you can use the raw GitHub Pages URL to post in Discord; users click and open the calendar)
+  </script>
+
+  <!--
+    Personnalisation rapide :
+    - Ouvre ce fichier et modifie START_DATE (ex: '2025-12-01T00:00:00+01:00')
+    - Modifie CONTENTS array : chaque élément a {title,type,data}.
+    - Types : 'text','image','file','link','audio'
+    - Pour 'file', ajoute aussi 'fileContent' (string) qui sera généré en fichier téléchargeable.
+
+    Hébergement :
+    1) Crée un dépôt GitHub et ajoute ce fichier en tant que index.html.
+    2) Active GitHub Pages -> branche main -> / (root). L'URL publique est prête.
+    3) Ou bien déploie sur Netlify en glissant le fichier.
+
+    Intégration Discord :
+    - Poste le lien public dans un canal; épingle le message.
+    - Tu peux combiner avec des rôles : donne un rôle spécial aux gagnants et crée un salon privé.
+
+    Si tu veux que je :
+    - transforme ce code en thème exact à ton univers (couleurs, polices, images)
+    - ajoute une API pour verrouiller l'accès par Discord (OAuth) ou une page admin
+    dis-le et je l'ajoute.
+  -->
+</body>
+</html>
